@@ -1,3 +1,2 @@
 Video (Google Drive, "Anyone with the link can view"): <PASTE LINK>
-Application URL: <PASTE RENDER URL>   (admin UI: <URL>/docs)
-Demo account credentials: none required (no authentication)
+Application URL: https://dbassign.onrender.com/   (admin UI: https://dbassign.onrender.com/docs)

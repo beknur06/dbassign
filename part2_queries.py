@@ -36,7 +36,7 @@ PARAMS = {
 }
 
 
-# ----------------------------------------------------------------- helpers
+# helpers
 def header(title):
     print("\n" + "=" * 90)
     print(title)
@@ -73,7 +73,7 @@ def run(conn, sql, params=None, show=True, label=None):
     return res
 
 
-# ------------------------------------------------------------------- tasks
+# tasks
 def task1_create(engine):
     header("TASK 1  Create statements (executing sql/schema.sql)")
     with engine.begin() as conn:

@@ -77,7 +77,7 @@ def must(conn, sql, what, **p):
     return r
 
 
-# ====================================================================== models
+# models
 class AuthorProfile(BaseModel):
     orcid: Optional[str] = None
     research_areas: List[str] = Field(default_factory=list)
@@ -174,7 +174,7 @@ class SessionIn(BaseModel):
         "start_time": "09:00:00", "end_time": "10:00:00", "room_label": "C303", "chair_id": 3}}}
 
 
-# ====================================================================== checks
+# checks
 def check_no_self_review(conn, paper_id: int, reviewer_id: int):
     """Application check 1 (review side)."""
     if one(conn, "SELECT 1 FROM paper_author WHERE paper_id=:p AND author_id=:r",
@@ -216,7 +216,7 @@ def check_in_pool(conn, conference_id: int, reviewer_id: int, role: str):
         raise AppError(400, f"{role} {reviewer_id} is not in the reviewer pool of conference {conference_id}.")
 
 
-# ====================================================================== home
+# home
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def home():
     return """<html><head><title>CSCI 341 A3</title></head><body style="font-family:sans-serif">
@@ -230,7 +230,7 @@ def home():
 </ul></body></html>"""
 
 
-# ====================================================================== lookups (read-only)
+# lookups (read-only)
 @app.get("/conferences", tags=["read-only lookups"])
 def list_conferences():
     with engine.connect() as c:
@@ -264,7 +264,7 @@ def schedule():
                           ORDER BY conference_id, session_date, start_time, session_id, paper_id""")
 
 
-# ====================================================================== users
+# users
 def load_user(c, uid):
     u = must(c, "SELECT * FROM app_user WHERE user_id=:i", "User", i=uid)
     a = one(c, "SELECT orcid FROM author WHERE author_id=:i", i=uid)
@@ -353,7 +353,7 @@ def delete_user(user_id: int):
     return {"deleted_user_id": user_id}
 
 
-# ====================================================================== papers
+# papers
 def load_paper(c, pid):
     p = must(c, "SELECT * FROM paper WHERE paper_id=:i", "Paper", i=pid)
     p["authors"] = rows(c, """SELECT pa.author_id, u.given_name || ' ' || u.surname AS full_name,
@@ -487,7 +487,7 @@ def delete_paper(paper_id: int):
     return {"deleted_paper_id": paper_id, "note": "authorship, keywords, versions and reviews removed by cascade"}
 
 
-# ====================================================================== reviews
+# reviews
 def validate_review(c, body: ReviewIn):
     must(c, "SELECT 1 FROM paper WHERE paper_id=:i", "Paper", i=body.paper_id)
     must(c, "SELECT 1 FROM reviewer WHERE reviewer_id=:i", "Reviewer", i=body.reviewer_id)
@@ -541,7 +541,7 @@ def delete_review(review_id: int):
     return {"deleted_review_id": review_id}
 
 
-# ====================================================================== sessions
+# sessions
 SESSION_COLS = ["conference_id", "title", "session_date", "start_time", "end_time", "room_label", "chair_id"]
 
 

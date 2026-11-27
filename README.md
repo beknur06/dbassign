@@ -51,24 +51,24 @@ Follows the Appendix A reference schema. PK = primary key, FK = foreign key.
 | Table | PK | FKs (on delete) | Other constraints |
 |---|---|---|---|
 | app_user | user_id | none | email UNIQUE; all columns NOT NULL |
-| author | author_id | author_id → app_user (CASCADE) | orcid UNIQUE, optional |
-| author_research_area | (author_id, area_label) | → author (CASCADE) | none |
-| reviewer | reviewer_id | reviewer_id → app_user (CASCADE) | CHECK years_experience ≥ 0 |
-| reviewer_expertise | (reviewer_id, area_label) | → reviewer (CASCADE) | none |
-| conference | conference_id | none | acronym UNIQUE; CHECK end_date ≥ start_date |
-| conference_host | (conference_id, host_name) | → conference (CASCADE) | none |
-| conference_reviewer (pool) | (conference_id, reviewer_id) | → conference (CASCADE), → reviewer (CASCADE) | none |
-| track | track_id | conference_id → conference (CASCADE); coordinator_id → reviewer (RESTRICT) | UNIQUE (conference_id, name) |
-| conference_session | session_id | conference_id → conference (CASCADE); chair_id → reviewer (RESTRICT) | CHECK end_time > start_time |
-| paper | paper_id | track_id → track (RESTRICT); session_id → conference_session (SET NULL), nullable | CHECK status ∈ {submitted, under review, accepted, rejected, withdrawn} |
-| paper_keyword | (paper_id, keyword) | → paper (CASCADE) | none |
-| paper_author | (paper_id, author_id) | → paper (CASCADE); → author (RESTRICT) | UNIQUE (paper_id, author_position); CHECK author_position > 0; partial unique index: ≤ 1 corresponding author per paper |
-| paper_version | (paper_id, version_no) | → paper (**CASCADE**) | CHECK version_no > 0; gaps allowed; max version_no = current version |
-| review | review_id | paper_id → paper (CASCADE); reviewer_id → reviewer (RESTRICT) | UNIQUE (paper_id, reviewer_id); CHECK overall_score 1–5; CHECK recommendation ∈ {accept, reject}; only completed reviews, so all non-optional columns are NOT NULL |
+| author | author_id | author_id -> app_user (CASCADE) | orcid UNIQUE, optional |
+| author_research_area | (author_id, area_label) | -> author (CASCADE) | none |
+| reviewer | reviewer_id | reviewer_id -> app_user (CASCADE) | CHECK years_experience >= 0 |
+| reviewer_expertise | (reviewer_id, area_label) | -> reviewer (CASCADE) | none |
+| conference | conference_id | none | acronym UNIQUE; CHECK end_date >= start_date |
+| conference_host | (conference_id, host_name) | -> conference (CASCADE) | none |
+| conference_reviewer (pool) | (conference_id, reviewer_id) | -> conference (CASCADE), -> reviewer (CASCADE) | none |
+| track | track_id | conference_id -> conference (CASCADE); coordinator_id -> reviewer (RESTRICT) | UNIQUE (conference_id, name) |
+| conference_session | session_id | conference_id -> conference (CASCADE); chair_id -> reviewer (RESTRICT) | CHECK end_time > start_time |
+| paper | paper_id | track_id -> track (RESTRICT); session_id -> conference_session (SET NULL), nullable | CHECK status in {submitted, under review, accepted, rejected, withdrawn} |
+| paper_keyword | (paper_id, keyword) | -> paper (CASCADE) | none |
+| paper_author | (paper_id, author_id) | -> paper (CASCADE); -> author (RESTRICT) | UNIQUE (paper_id, author_position); CHECK author_position > 0; partial unique index: <= 1 corresponding author per paper |
+| paper_version | (paper_id, version_no) | -> paper (**CASCADE**) | CHECK version_no > 0; gaps allowed; max version_no = current version |
+| review | review_id | paper_id -> paper (CASCADE); reviewer_id -> reviewer (RESTRICT) | UNIQUE (paper_id, reviewer_id); CHECK overall_score 1-5; CHECK recommendation in {accept, reject}; only completed reviews, so all non-optional columns are NOT NULL |
 
 View `accepted_paper_schedule`: one row per paper with a non-NULL `session_id`.
 
-Deletion policy: deleting a paper removes its authorship, keywords, versions and reviews. Deleting a conference removes its hosts, pool, tracks and sessions, but **never users or reviewers**. Note that it is rejected while its tracks still have papers (track → paper is RESTRICT). Deleting a user removes the author/reviewer profiles, but it is rejected while the user is referenced as a paper author, review author, coordinator or chair. Deleting a session unassigns its papers.
+Deletion policy: deleting a paper removes its authorship, keywords, versions and reviews. Deleting a conference removes its hosts, pool, tracks and sessions, but **never users or reviewers**. Note that it is rejected while its tracks still have papers (track -> paper is RESTRICT). Deleting a user removes the author/reviewer profiles, but it is rejected while the user is referenced as a paper author, review author, coordinator or chair. Deleting a session unassigns its papers.
 
 ## 5. Required application checks (both enforced in `app/main.py`)
 1. **No self-review.** `check_no_self_review` runs on `POST/PUT /reviews`. `check_authors_not_reviewers` runs on `PUT /papers/{id}` when the author list changes: a user who already reviewed the paper cannot become one of its authors.
@@ -82,13 +82,13 @@ All hold in the seed data.
 | Rule | Enforced? |
 |---|---|
 | Every user has an author role, a reviewer role or both | **App** (POST/PUT /users) |
-| Exactly one corresponding author per paper | **DB** (≤ 1, partial unique index) + **App** (exactly 1) |
-| Paper has ≥ 1 author | **App** |
-| Paper has ≥ 1 version | **App** (on create; the last version cannot be deleted) |
+| Exactly one corresponding author per paper | **DB** (<= 1, partial unique index) + **App** (exactly 1) |
+| Paper has >= 1 author | **App** |
+| Paper has >= 1 version | **App** (on create; the last version cannot be deleted) |
 | Reviewer of a paper belongs to the conference's reviewer pool | **App** (reviews) |
 | Session chair belongs to the conference's reviewer pool | **App** (sessions) |
 | Track coordinator belongs to the conference's reviewer pool | Seed data only (tracks are read-only) |
-| Conference has ≥ 1 host; author/reviewer has ≥ 1 research/expertise label | Seed data only |
+| Conference has >= 1 host; author/reviewer has >= 1 research/expertise label | Seed data only |
 | Review date / submission date within conference deadlines | Not enforced (documented assumption) |
 
 ## 7. Design assumptions
