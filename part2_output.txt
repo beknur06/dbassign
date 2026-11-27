@@ -1,0 +1,551 @@
+﻿
+==========================================================================================
+TASK 1  Create statements (executing sql/schema.sql)
+==========================================================================================
+table_name              | table_type
+-------------------------+------------
+app_user                | BASE TABLE
+author                  | BASE TABLE
+author_research_area    | BASE TABLE
+conference              | BASE TABLE
+conference_host         | BASE TABLE
+conference_reviewer     | BASE TABLE
+conference_session      | BASE TABLE
+paper                   | BASE TABLE
+paper_author            | BASE TABLE
+paper_keyword           | BASE TABLE
+paper_version           | BASE TABLE
+review                  | BASE TABLE
+reviewer                | BASE TABLE
+reviewer_expertise      | BASE TABLE
+track                   | BASE TABLE
+accepted_paper_schedule | VIEW      
+(16 rows)
+
+Constraints per table (CHECK includes NOT NULL checks):
+table_name           | constraint_type | n 
+----------------------+-----------------+----
+app_user             | CHECK           | 7 
+app_user             | PRIMARY KEY     | 1 
+app_user             | UNIQUE          | 1 
+author               | CHECK           | 1 
+author               | FOREIGN KEY     | 1 
+author               | PRIMARY KEY     | 1 
+author               | UNIQUE          | 1 
+author_research_area | CHECK           | 2 
+author_research_area | FOREIGN KEY     | 1 
+author_research_area | PRIMARY KEY     | 1 
+conference           | CHECK           | 11
+conference           | PRIMARY KEY     | 1 
+conference           | UNIQUE          | 1 
+conference_host      | CHECK           | 2 
+conference_host      | FOREIGN KEY     | 1 
+conference_host      | PRIMARY KEY     | 1 
+conference_reviewer  | CHECK           | 2 
+conference_reviewer  | FOREIGN KEY     | 2 
+conference_reviewer  | PRIMARY KEY     | 1 
+conference_session   | CHECK           | 9 
+conference_session   | FOREIGN KEY     | 2 
+conference_session   | PRIMARY KEY     | 1 
+paper                | CHECK           | 7 
+paper                | FOREIGN KEY     | 2 
+paper                | PRIMARY KEY     | 1 
+paper_author         | CHECK           | 5 
+paper_author         | FOREIGN KEY     | 2 
+paper_author         | PRIMARY KEY     | 1 
+paper_author         | UNIQUE          | 1 
+paper_keyword        | CHECK           | 2 
+paper_keyword        | FOREIGN KEY     | 1 
+paper_keyword        | PRIMARY KEY     | 1 
+paper_version        | CHECK           | 5 
+paper_version        | FOREIGN KEY     | 1 
+paper_version        | PRIMARY KEY     | 1 
+review               | CHECK           | 9 
+review               | FOREIGN KEY     | 2 
+review               | PRIMARY KEY     | 1 
+review               | UNIQUE          | 1 
+reviewer             | CHECK           | 3 
+reviewer             | FOREIGN KEY     | 1 
+reviewer             | PRIMARY KEY     | 1 
+reviewer_expertise   | CHECK           | 2 
+reviewer_expertise   | FOREIGN KEY     | 1 
+reviewer_expertise   | PRIMARY KEY     | 1 
+track                | CHECK           | 6 
+track                | FOREIGN KEY     | 2 
+track                | PRIMARY KEY     | 1 
+track                | UNIQUE          | 1 
+(49 rows)
+
+==========================================================================================
+TASK 2  Insert statements (executing sql/seed.sql) + row counts
+==========================================================================================
+table_name           | row_count
+----------------------+-----------
+app_user             | 12       
+author               | 7        
+author_research_area | 9        
+reviewer             | 8        
+reviewer_expertise   | 11       
+conference           | 3        
+conference_host      | 4        
+conference_reviewer  | 13       
+track                | 6        
+conference_session   | 4        
+paper                | 12       
+paper_keyword        | 17       
+paper_author         | 20       
+paper_version        | 16       
+review               | 15       
+(15 rows)
+
+==========================================================================================
+TASK 3.1  Update phone number of Arman Armanov (by email)
+==========================================================================================
+
+-- BEFORE
+SQL:
+    SELECT user_id, given_name, surname, email, phone_number FROM app_user WHERE email = :email
+PARAMS: {'email': 'arman.armanov@example.com'}
+user_id | given_name | surname | email                     | phone_number
+---------+------------+---------+---------------------------+--------------
+1       | Arman      | Armanov | arman.armanov@example.com | +77010000001
+(1 row)
+
+-- UPDATE
+SQL:
+    UPDATE app_user SET phone_number = :phone WHERE email = :email
+PARAMS: {'phone': '+77773414141', 'email': 'arman.armanov@example.com'}
+-> rows affected: 1
+
+-- AFTER
+SQL:
+    SELECT user_id, given_name, surname, email, phone_number FROM app_user WHERE email = :email
+PARAMS: {'email': 'arman.armanov@example.com'}
+user_id | given_name | surname | email                     | phone_number
+---------+------------+---------+---------------------------+--------------
+1       | Arman      | Armanov | arman.armanov@example.com | +77773414141
+(1 row)
+-- ROLLBACK (seed data restored)
+
+==========================================================================================
+TASK 3.2  Conditional UPDATE of review deadlines (+7 days Astana, +3 days otherwise)
+==========================================================================================
+
+-- BEFORE
+SQL:
+    SELECT conference_id, acronym, city, review_deadline FROM conference ORDER BY conference_id
+conference_id | acronym   | city   | review_deadline
+---------------+-----------+--------+-----------------
+1             | ADBC 2026 | Astana | 2026-04-01     
+2             | EDSS 2026 | Berlin | 2026-05-01     
+3             | CAIS 2027 | Almaty | 2027-03-15     
+(3 rows)
+
+-- UPDATE (date + integer days)
+SQL:
+    UPDATE conference
+    SET review_deadline = review_deadline + CASE WHEN city = :city THEN 7 ELSE 3 END
+PARAMS: {'city': 'Astana'}
+-> rows affected: 3
+
+-- AFTER
+SQL:
+    SELECT conference_id, acronym, city, review_deadline FROM conference ORDER BY conference_id
+conference_id | acronym   | city   | review_deadline
+---------------+-----------+--------+-----------------
+1             | ADBC 2026 | Astana | 2026-04-08     
+2             | EDSS 2026 | Berlin | 2026-05-04     
+3             | CAIS 2027 | Almaty | 2027-03-18     
+(3 rows)
+-- ROLLBACK (seed data restored)
+
+==========================================================================================
+TASK 4.1  Delete withdrawn papers whose corresponding author is Amina Aminova
+==========================================================================================
+
+-- BEFORE: all papers with dependent row counts
+SQL:
+    SELECT p.paper_id, p.title, p.status,
+           (SELECT COUNT(*) FROM paper_author  x WHERE x.paper_id = p.paper_id) AS authors,
+           (SELECT COUNT(*) FROM paper_keyword x WHERE x.paper_id = p.paper_id) AS keywords,
+           (SELECT COUNT(*) FROM paper_version x WHERE x.paper_id = p.paper_id) AS versions,
+           (SELECT COUNT(*) FROM review        x WHERE x.paper_id = p.paper_id) AS reviews
+    FROM paper p ORDER BY p.paper_id
+paper_id | title                                     | status       | authors | keywords | versions | reviews
+----------+-------------------------------------------+--------------+---------+----------+----------+---------
+1        | Learned Indexes for Analytical Workloads  | accepted     | 2       | 2        | 3        | 2      
+2        | Cardinality Estimation with Deep Models   | accepted     | 2       | 2        | 1        | 2      
+3        | Efficient Join Processing on SSDs         | rejected     | 1       | 2        | 1        | 3      
+4        | Federated Learning at the Edge            | under review | 2       | 1        | 2        | 1      
+5        | Keyword Search over Relational Data       | withdrawn    | 2       | 1        | 1        | 1      
+6        | Retrieval-Augmented Question Answering    | withdrawn    | 1       | 1        | 1        | 0      
+7        | Transaction Processing in Cloud Databases | accepted     | 2       | 2        | 2        | 2      
+8        | Query Rewriting with Materialized Views   | submitted    | 1       | 1        | 1        | 0      
+9        | Neural Machine Translation for Kazakh     | rejected     | 1       | 1        | 1        | 2      
+10       | Graph Neural Networks for Fraud Detection | accepted     | 3       | 2        | 1        | 1      
+11       | Compression of Time-Series Indexes        | accepted     | 1       | 1        | 1        | 1      
+12       | Replication Protocols Revisited           | withdrawn    | 2       | 1        | 1        | 0      
+(12 rows)
+
+-- BEFORE: table counts
+SQL:
+    SELECT (SELECT COUNT(*) FROM app_user) AS app_user, (SELECT COUNT(*) FROM conference) AS conference, (SELECT COUNT(*) FROM track) AS track, (SELECT COUNT(*) FROM paper) AS paper, (SELECT COUNT(*) FROM paper_author) AS paper_author, (SELECT COUNT(*) FROM paper_keyword) AS paper_keyword, (SELECT COUNT(*) FROM paper_version) AS paper_version, (SELECT COUNT(*) FROM review) AS review
+app_user | conference | track | paper | paper_author | paper_keyword | paper_version | review
+----------+------------+-------+-------+--------------+---------------+---------------+--------
+12       | 3          | 6     | 12    | 20           | 17            | 16            | 15    
+(1 row)
+
+-- DELETE (paper_author, paper_keyword, paper_version, review removed by ON DELETE CASCADE)
+SQL:
+    DELETE FROM paper p
+    WHERE p.status = 'withdrawn'
+      AND EXISTS (SELECT 1
+                  FROM paper_author pa
+                  JOIN app_user u ON u.user_id = pa.author_id
+                  WHERE pa.paper_id = p.paper_id
+                    AND pa.is_corresponding
+                    AND u.email = :email)
+    RETURNING p.paper_id, p.title
+PARAMS: {'email': 'amina.aminova@example.com'}
+paper_id | title                                 
+----------+----------------------------------------
+5        | Keyword Search over Relational Data   
+6        | Retrieval-Augmented Question Answering
+(2 rows)
+
+-- AFTER: all papers
+SQL:
+    SELECT p.paper_id, p.title, p.status,
+           (SELECT COUNT(*) FROM paper_author  x WHERE x.paper_id = p.paper_id) AS authors,
+           (SELECT COUNT(*) FROM paper_keyword x WHERE x.paper_id = p.paper_id) AS keywords,
+           (SELECT COUNT(*) FROM paper_version x WHERE x.paper_id = p.paper_id) AS versions,
+           (SELECT COUNT(*) FROM review        x WHERE x.paper_id = p.paper_id) AS reviews
+    FROM paper p ORDER BY p.paper_id
+paper_id | title                                     | status       | authors | keywords | versions | reviews
+----------+-------------------------------------------+--------------+---------+----------+----------+---------
+1        | Learned Indexes for Analytical Workloads  | accepted     | 2       | 2        | 3        | 2      
+2        | Cardinality Estimation with Deep Models   | accepted     | 2       | 2        | 1        | 2      
+3        | Efficient Join Processing on SSDs         | rejected     | 1       | 2        | 1        | 3      
+4        | Federated Learning at the Edge            | under review | 2       | 1        | 2        | 1      
+7        | Transaction Processing in Cloud Databases | accepted     | 2       | 2        | 2        | 2      
+8        | Query Rewriting with Materialized Views   | submitted    | 1       | 1        | 1        | 0      
+9        | Neural Machine Translation for Kazakh     | rejected     | 1       | 1        | 1        | 2      
+10       | Graph Neural Networks for Fraud Detection | accepted     | 3       | 2        | 1        | 1      
+11       | Compression of Time-Series Indexes        | accepted     | 1       | 1        | 1        | 1      
+12       | Replication Protocols Revisited           | withdrawn    | 2       | 1        | 1        | 0      
+(10 rows)
+
+-- AFTER: table counts (users, conferences, tracks unchanged)
+SQL:
+    SELECT (SELECT COUNT(*) FROM app_user) AS app_user, (SELECT COUNT(*) FROM conference) AS conference, (SELECT COUNT(*) FROM track) AS track, (SELECT COUNT(*) FROM paper) AS paper, (SELECT COUNT(*) FROM paper_author) AS paper_author, (SELECT COUNT(*) FROM paper_keyword) AS paper_keyword, (SELECT COUNT(*) FROM paper_version) AS paper_version, (SELECT COUNT(*) FROM review) AS review
+app_user | conference | track | paper | paper_author | paper_keyword | paper_version | review
+----------+------------+-------+-------+--------------+---------------+---------------+--------
+12       | 3          | 6     | 10    | 17           | 15            | 14            | 14    
+(1 row)
+-- ROLLBACK (seed data restored)
+
+==========================================================================================
+TASK 4.2  Delete empty sessions of conferences held in Astana
+==========================================================================================
+
+-- BEFORE
+SQL:
+    SELECT s.session_id, s.title, c.acronym, c.city,
+           (SELECT COUNT(*) FROM paper p WHERE p.session_id = s.session_id) AS papers
+    FROM conference_session s JOIN conference c ON c.conference_id = s.conference_id
+    ORDER BY s.session_id
+session_id | title                   | acronym   | city   | papers
+------------+-------------------------+-----------+--------+--------
+1          | Data Systems I          | ADBC 2026 | Astana | 1     
+2          | Poster Session (Astana) | ADBC 2026 | Astana | 0     
+3          | Databases and AI        | EDSS 2026 | Berlin | 2     
+4          | Late-breaking (Berlin)  | EDSS 2026 | Berlin | 0     
+(4 rows)
+
+-- DELETE
+SQL:
+    DELETE FROM conference_session s
+    USING conference c
+    WHERE c.conference_id = s.conference_id
+      AND c.city = :city
+      AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.session_id = s.session_id)
+    RETURNING s.session_id, s.title
+PARAMS: {'city': 'Astana'}
+session_id | title                  
+------------+-------------------------
+2          | Poster Session (Astana)
+(1 row)
+
+-- AFTER
+SQL:
+    SELECT s.session_id, s.title, c.acronym, c.city,
+           (SELECT COUNT(*) FROM paper p WHERE p.session_id = s.session_id) AS papers
+    FROM conference_session s JOIN conference c ON c.conference_id = s.conference_id
+    ORDER BY s.session_id
+session_id | title                  | acronym   | city   | papers
+------------+------------------------+-----------+--------+--------
+1          | Data Systems I         | ADBC 2026 | Astana | 1     
+3          | Databases and AI       | EDSS 2026 | Berlin | 2     
+4          | Late-breaking (Berlin) | EDSS 2026 | Berlin | 0     
+(3 rows)
+
+-- AFTER: conferences kept
+SQL:
+    SELECT conference_id, acronym, city FROM conference ORDER BY conference_id
+conference_id | acronym   | city  
+---------------+-----------+--------
+1             | ADBC 2026 | Astana
+2             | EDSS 2026 | Berlin
+3             | CAIS 2027 | Almaty
+(3 rows)
+-- ROLLBACK (seed data restored)
+
+==========================================================================================
+TASK 5.1  Accepted papers with corresponding author, track and conference
+==========================================================================================
+SQL:
+    SELECT p.paper_id, p.title,
+           u.given_name || ' ' || u.surname AS corresponding_author, u.email,
+           t.name AS track_name, c.conference_id, c.acronym
+    FROM paper p
+    JOIN track t      ON t.track_id = p.track_id
+    JOIN conference c ON c.conference_id = t.conference_id
+    LEFT JOIN paper_author pa ON pa.paper_id = p.paper_id AND pa.is_corresponding
+    LEFT JOIN app_user u      ON u.user_id = pa.author_id
+    WHERE p.status = :status
+    ORDER BY p.paper_id
+PARAMS: {'status': 'accepted'}
+paper_id | title                                     | corresponding_author | email                         | track_name       | conference_id | acronym  
+----------+-------------------------------------------+----------------------+-------------------------------+------------------+---------------+-----------
+1        | Learned Indexes for Analytical Workloads  | Arman Armanov        | arman.armanov@example.com     | Data Management  | 1             | ADBC 2026
+2        | Cardinality Estimation with Deep Models   | Aigerim Nurlanova    | aigerim.nurlanova@example.com | Machine Learning | 1             | ADBC 2026
+7        | Transaction Processing in Cloud Databases | Maria Garcia         | maria.garcia@example.com      | Database Systems | 2             | EDSS 2026
+10       | Graph Neural Networks for Fraud Detection | Timur Kassymov       | timur.kassymov@example.com    | AI Applications  | 2             | EDSS 2026
+11       | Compression of Time-Series Indexes        | Aigerim Nurlanova    | aigerim.nurlanova@example.com | Database Systems | 2             | EDSS 2026
+(5 rows)
+
+==========================================================================================
+TASK 5.2  Papers whose abstract contains 'machine learning' (case-insensitive)
+==========================================================================================
+SQL:
+    SELECT paper_id, title, abstract
+    FROM paper
+    WHERE abstract ILIKE :pattern
+    ORDER BY paper_id
+PARAMS: {'pattern': '%machine learning%'}
+paper_id | title                                     | abstract                                                                    
+----------+-------------------------------------------+------------------------------------------------------------------------------
+1        | Learned Indexes for Analytical Workloads  | We apply Machine Learning models to replace B-tree indexes in column stores.
+2        | Cardinality Estimation with Deep Models   | A deep machine learning approach to cardinality estimation.                 
+10       | Graph Neural Networks for Fraud Detection | GNNs over transaction graphs, a MACHINE LEARNING case study.                
+(3 rows)
+
+==========================================================================================
+TASK 5.3  All versions of a selected paper, newest first
+==========================================================================================
+SQL:
+    SELECT version_no, file_location, uploaded_at
+    FROM paper_version
+    WHERE paper_id = :paper_id
+    ORDER BY version_no DESC
+PARAMS: {'paper_id': 1}
+version_no | file_location   | uploaded_at        
+------------+-----------------+---------------------
+4          | files/p1/v4.pdf | 2026-04-10 09:15:00
+2          | files/p1/v2.pdf | 2026-03-01 12:30:00
+1          | files/p1/v1.pdf | 2026-01-20 10:00:00
+(3 rows)
+
+==========================================================================================
+TASK 5.4  Reviewers in a conference pool with expertise 'Databases' and >= 3 years
+==========================================================================================
+SQL:
+    SELECT u.user_id AS reviewer_id, u.given_name || ' ' || u.surname AS full_name, u.email
+    FROM conference_reviewer cr
+    JOIN reviewer r ON r.reviewer_id = cr.reviewer_id
+    JOIN app_user u ON u.user_id = r.reviewer_id
+    WHERE cr.conference_id = :conference_id
+      AND r.years_experience >= :min_years
+      AND EXISTS (SELECT 1 FROM reviewer_expertise e
+                  WHERE e.reviewer_id = r.reviewer_id AND e.area_label = :area)
+    ORDER BY u.user_id
+PARAMS: {'conference_id': 1, 'min_years': 3, 'area': 'Databases'}
+reviewer_id | full_name      | email                     
+-------------+----------------+----------------------------
+1           | Arman Armanov  | arman.armanov@example.com 
+3           | Dana Bekova    | dana.bekova@example.com   
+4           | Yerlan Sadykov | yerlan.sadykov@example.com
+(3 rows)
+
+==========================================================================================
+TASK 6.1  Per track: distinct papers and distinct authors (zero for empty tracks)
+==========================================================================================
+SQL:
+    SELECT t.track_id, t.name, t.conference_id,
+           COUNT(DISTINCT p.paper_id)   AS paper_count,
+           COUNT(DISTINCT pa.author_id) AS author_count
+    FROM track t
+    LEFT JOIN paper p         ON p.track_id = t.track_id
+    LEFT JOIN paper_author pa ON pa.paper_id = p.paper_id
+    GROUP BY t.track_id, t.name, t.conference_id
+    ORDER BY t.track_id
+track_id | name                | conference_id | paper_count | author_count
+----------+---------------------+---------------+-------------+--------------
+1        | Data Management     | 1             | 3           | 4           
+2        | Machine Learning    | 1             | 3           | 5           
+3        | Theory              | 1             | 0           | 0           
+4        | Database Systems    | 2             | 4           | 5           
+5        | AI Applications     | 2             | 2           | 4           
+6        | Distributed Systems | 3             | 0           | 0           
+(6 rows)
+
+==========================================================================================
+TASK 6.2  Per reviewer: number of completed reviews and average overall score
+==========================================================================================
+SQL:
+    SELECT r.reviewer_id, u.given_name || ' ' || u.surname AS full_name,
+           COUNT(rv.review_id)             AS review_count,
+           ROUND(AVG(rv.overall_score), 2) AS avg_overall_score
+    FROM reviewer r
+    JOIN app_user u     ON u.user_id = r.reviewer_id
+    LEFT JOIN review rv ON rv.reviewer_id = r.reviewer_id
+    GROUP BY r.reviewer_id, u.given_name, u.surname
+    ORDER BY r.reviewer_id
+reviewer_id | full_name         | review_count | avg_overall_score
+-------------+-------------------+--------------+-------------------
+1           | Arman Armanov     | 1            | 3.00             
+3           | Dana Bekova       | 5            | 4.20             
+4           | Yerlan Sadykov    | 3            | 2.67             
+5           | Aigerim Nurlanova | 1            | 3.00             
+7           | Sara Lee          | 0            | NULL             
+8           | John Smith        | 0            | NULL             
+10          | Ivan Petrov       | 3            | 2.67             
+12          | Ali Khan          | 2            | 4.50             
+(8 rows)
+
+==========================================================================================
+TASK 6.3  Per conference: total papers, accepted papers, average review score
+==========================================================================================
+SQL:
+    WITH paper_counts AS (
+        SELECT t.conference_id,
+               COUNT(*)                                    AS total_papers,
+               COUNT(*) FILTER (WHERE p.status = 'accepted') AS accepted_papers
+        FROM paper p JOIN track t ON t.track_id = p.track_id
+        GROUP BY t.conference_id
+    ), review_scores AS (
+        SELECT t.conference_id, AVG(rv.overall_score) AS avg_score
+        FROM review rv
+        JOIN paper p ON p.paper_id = rv.paper_id
+        JOIN track t ON t.track_id = p.track_id
+        GROUP BY t.conference_id
+    )
+    SELECT c.conference_id, c.acronym,
+           COALESCE(pc.total_papers, 0)    AS total_papers,
+           COALESCE(pc.accepted_papers, 0) AS accepted_papers,
+           ROUND(rs.avg_score, 2)          AS avg_overall_score
+    FROM conference c
+    LEFT JOIN paper_counts  pc ON pc.conference_id = c.conference_id
+    LEFT JOIN review_scores rs ON rs.conference_id = c.conference_id
+    ORDER BY c.conference_id
+conference_id | acronym   | total_papers | accepted_papers | avg_overall_score
+---------------+-----------+--------------+-----------------+-------------------
+1             | ADBC 2026 | 6            | 2               | 3.33             
+2             | EDSS 2026 | 6            | 3               | 3.67             
+3             | CAIS 2027 | 0            | 0               | NULL             
+(3 rows)
+
+==========================================================================================
+TASK 6.4  Reviewers with more reviews than the average per reviewer (incl. zero)
+==========================================================================================
+SQL:
+    WITH review_counts AS (
+        SELECT r.reviewer_id, COUNT(rv.review_id) AS review_count
+        FROM reviewer r
+        LEFT JOIN review rv ON rv.reviewer_id = r.reviewer_id
+        GROUP BY r.reviewer_id
+    ), overall AS (
+        SELECT AVG(review_count) AS avg_reviews FROM review_counts
+    )
+    SELECT rc.reviewer_id, u.given_name || ' ' || u.surname AS full_name,
+           rc.review_count, ROUND(o.avg_reviews, 3) AS overall_average
+    FROM review_counts rc
+    JOIN app_user u ON u.user_id = rc.reviewer_id
+    CROSS JOIN overall o
+    WHERE rc.review_count > o.avg_reviews
+    ORDER BY rc.review_count DESC, rc.reviewer_id
+reviewer_id | full_name      | review_count | overall_average
+-------------+----------------+--------------+-----------------
+3           | Dana Bekova    | 5            | 1.875          
+4           | Yerlan Sadykov | 3            | 1.875          
+10          | Ivan Petrov    | 3            | 1.875          
+12          | Ali Khan       | 2            | 1.875          
+(4 rows)
+
+==========================================================================================
+TASK 7  Acceptance rate per conference (derived attribute)
+==========================================================================================
+SQL:
+    SELECT conference_id, acronym, accepted_count, rejected_count,
+           ROUND(100.0 * accepted_count / NULLIF(accepted_count + rejected_count, 0), 2)
+               AS acceptance_rate
+    FROM (
+        SELECT c.conference_id, c.acronym,
+               COUNT(p.paper_id) FILTER (WHERE p.status = 'accepted') AS accepted_count,
+               COUNT(p.paper_id) FILTER (WHERE p.status = 'rejected') AS rejected_count
+        FROM conference c
+        LEFT JOIN track t ON t.conference_id = c.conference_id
+        LEFT JOIN paper p ON p.track_id = t.track_id
+        GROUP BY c.conference_id, c.acronym
+    ) x
+    ORDER BY conference_id
+conference_id | acronym   | accepted_count | rejected_count | acceptance_rate
+---------------+-----------+----------------+----------------+-----------------
+1             | ADBC 2026 | 2              | 1              | 66.67          
+2             | EDSS 2026 | 3              | 1              | 75.00          
+3             | CAIS 2027 | 0              | 0              | NULL           
+(3 rows)
+
+==========================================================================================
+TASK 8  View accepted_paper_schedule
+==========================================================================================
+
+-- CREATE VIEW
+SQL:
+    CREATE OR REPLACE VIEW accepted_paper_schedule AS
+    SELECT p.paper_id,
+           p.title                            AS paper_title,
+           c.conference_id,
+           c.acronym                          AS conference_acronym,
+           t.name                             AS track_name,
+           s.session_id,
+           s.title                            AS session_title,
+           s.session_date,
+           s.start_time,
+           s.end_time,
+           s.room_label,
+           ch.given_name || ' ' || ch.surname AS chair_full_name,
+           ca.given_name || ' ' || ca.surname AS corresponding_author_name,
+           ca.email                           AS corresponding_author_email
+    FROM paper p
+    JOIN conference_session s ON s.session_id = p.session_id
+    JOIN track t              ON t.track_id = p.track_id
+    JOIN conference c         ON c.conference_id = s.conference_id
+    JOIN app_user ch          ON ch.user_id = s.chair_id
+    LEFT JOIN paper_author pa ON pa.paper_id = p.paper_id AND pa.is_corresponding
+    LEFT JOIN app_user ca     ON ca.user_id = pa.author_id
+-> OK
+
+-- QUERY VIEW
+SQL:
+    SELECT *
+    FROM accepted_paper_schedule
+    ORDER BY conference_id, session_date, start_time, session_id, paper_id
+paper_id | paper_title                               | conference_id | conference_acronym | track_name       | session_id | session_title    | session_date | start_time | end_time | room_label | chair_full_name | corresponding_author_name | corresponding_author_email
+----------+-------------------------------------------+---------------+--------------------+------------------+------------+------------------+--------------+------------+----------+------------+-----------------+---------------------------+----------------------------
+1        | Learned Indexes for Analytical Workloads  | 1             | ADBC 2026          | Data Management  | 1          | Data Systems I   | 2026-06-10   | 10:00:00   | 12:00:00 | A101       | Dana Bekova     | Arman Armanov             | arman.armanov@example.com 
+7        | Transaction Processing in Cloud Databases | 2             | EDSS 2026          | Database Systems | 3          | Databases and AI | 2026-07-15   | 09:00:00   | 10:30:00 | Hall 1     | John Smith      | Maria Garcia              | maria.garcia@example.com  
+10       | Graph Neural Networks for Fraud Detection | 2             | EDSS 2026          | AI Applications  | 3          | Databases and AI | 2026-07-15   | 09:00:00   | 10:30:00 | Hall 1     | John Smith      | Timur Kassymov            | timur.kassymov@example.com
+(3 rows)
+
+All tasks finished. Database is in its original seed state.
